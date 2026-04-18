@@ -35,8 +35,8 @@ impl StickyNote {
             color: "yellow".to_string(),
             position: Position { x, y },
             size: Size {
-                width: 250.0,
-                height: 250.0,
+                width: 160.0,
+                height: 110.0,
             },
             created_at: now.clone(),
             updated_at: now,

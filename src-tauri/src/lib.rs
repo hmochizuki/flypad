@@ -22,8 +22,9 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
         .inner_size(note.size.width, note.size.height)
         .position(note.position.x, note.position.y)
         .decorations(false)
-        .always_on_top(true)
+        .always_on_bottom(true)
         .skip_taskbar(true)
+        .resizable(false)
         .visible(true)
         .build()
         .map_err(|e| e.to_string())?;
@@ -118,6 +119,11 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }
