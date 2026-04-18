@@ -165,6 +165,8 @@ fn send_command_via_warp(command_line: &str) -> Result<(), String> {
 tell application "Warp" to activate
 delay 0.2
 tell application "System Events"
+    keystroke "d" using command down
+    delay 0.35
     keystroke "v" using command down
 end tell"#,
         applescript_payload
