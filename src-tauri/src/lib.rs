@@ -4,10 +4,15 @@ mod storage;
 
 use models::StickyNote;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 static NOTES_ON_TOP: AtomicBool = AtomicBool::new(false);
+
+const CANDIDATES_TTL: Duration = Duration::from_secs(3 * 60 * 60);
+static CANDIDATES_CACHE: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
 
 const PROMPT_LABEL: &str = "prompt";
 const PROMPT_WIDTH: f64 = 520.0;
@@ -262,7 +267,7 @@ fn sanitize_command(raw: &str) -> Option<String> {
     Some(cleaned)
 }
 
-fn project_candidates() -> Vec<String> {
+fn scan_candidates() -> Vec<String> {
     let home = match dirs::home_dir() {
         Some(h) => h,
         None => return Vec::new(),
@@ -292,6 +297,31 @@ fn project_candidates() -> Vec<String> {
         collect_repos(&root_path, 3, &mut candidates);
     }
     candidates
+}
+
+fn project_candidates() -> Vec<String> {
+    if let Ok(cache) = CANDIDATES_CACHE.lock() {
+        if let Some((at, list)) = cache.as_ref() {
+            if at.elapsed() < CANDIDATES_TTL {
+                return list.clone();
+            }
+        }
+    }
+
+    let list = scan_candidates();
+    if let Ok(mut cache) = CANDIDATES_CACHE.lock() {
+        *cache = Some((Instant::now(), list.clone()));
+    }
+    list
+}
+
+#[tauri::command]
+fn refresh_project_candidates() -> Result<Vec<String>, String> {
+    let list = scan_candidates();
+    if let Ok(mut cache) = CANDIDATES_CACHE.lock() {
+        *cache = Some((Instant::now(), list.clone()));
+    }
+    Ok(list)
 }
 
 fn collect_repos(dir: &std::path::Path, depth: usize, out: &mut Vec<String>) {
@@ -471,6 +501,7 @@ pub fn run() {
             regenerate_command,
             resolve_command,
             save_executable_command,
+            refresh_project_candidates,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {
