@@ -38,9 +38,10 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
 }
 
 const STACK_MARGIN: f64 = 16.0;
-const HEADER_HEIGHT: f64 = 26.0;
+const STACK_OFFSET: f64 = 4.0;
+const GRID_GAP: f64 = 8.0;
 
-fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64, f64) {
+fn screen_size(app: &tauri::AppHandle) -> (f64, f64) {
     let monitor = app
         .primary_monitor()
         .ok()
@@ -52,14 +53,18 @@ fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64,
                 .and_then(|w| w.current_monitor().ok().flatten())
         });
 
-    let (screen_width, screen_height) = match monitor {
+    match monitor {
         Some(m) => {
             let size = m.size();
             let scale = m.scale_factor();
             (size.width as f64 / scale, size.height as f64 / scale)
         }
         None => (1440.0, 900.0),
-    };
+    }
+}
+
+fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64, f64) {
+    let (screen_width, screen_height) = screen_size(app);
 
     let base_x = screen_width - width - STACK_MARGIN;
     let base_y = screen_height - height - STACK_MARGIN;
@@ -70,8 +75,49 @@ fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64,
         .filter(|label| label.starts_with("note-"))
         .count() as f64;
 
-    let y = (base_y - stack_count * HEADER_HEIGHT).max(STACK_MARGIN);
-    (base_x, y)
+    let offset = stack_count * STACK_OFFSET;
+    let x = (base_x - offset).max(STACK_MARGIN);
+    let y = (base_y - offset).max(STACK_MARGIN);
+    (x, y)
+}
+
+fn arrange_grid(app: &tauri::AppHandle) {
+    let (screen_width, screen_height) = screen_size(app);
+
+    let notes: Vec<StickyNote> = storage::load_all_notes().unwrap_or_default();
+    if notes.is_empty() {
+        return;
+    }
+
+    let col_width = notes.iter().map(|n| n.size.width as i64).max().unwrap_or(200) as f64;
+    let row_height = notes.iter().map(|n| n.size.height as i64).max().unwrap_or(150) as f64;
+
+    let cols = ((screen_width - STACK_MARGIN) / (col_width + GRID_GAP))
+        .floor()
+        .max(1.0) as usize;
+
+    for (i, note) in notes.iter().enumerate() {
+        let col = (i % cols) as f64;
+        let row = (i / cols) as f64;
+        let x = STACK_MARGIN + col * (col_width + GRID_GAP);
+        let y = STACK_MARGIN + row * (row_height + GRID_GAP);
+
+        if y + note.size.height + STACK_MARGIN > screen_height {
+            break;
+        }
+
+        let label = format!("note-{}", note.id);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+            let _ = window.set_always_on_top(true);
+            let _ = window.set_always_on_bottom(false);
+        }
+
+        let mut updated = note.clone();
+        updated.position.x = x;
+        updated.position.y = y;
+        let _ = storage::save_note(&updated);
+    }
 }
 
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
@@ -182,6 +228,15 @@ pub fn run() {
                 .on_shortcut(toggle_shortcut, |app, _, event| {
                     if event.state == ShortcutState::Pressed {
                         toggle_notes_z_order(app);
+                    }
+                })?;
+
+            let arrange_shortcut =
+                Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyL);
+            app.global_shortcut()
+                .on_shortcut(arrange_shortcut, |app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        arrange_grid(app);
                     }
                 })?;
 
