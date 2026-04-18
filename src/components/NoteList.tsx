@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { StickyNote } from "../types/note";
 
 const COLOR_MAP: Record<string, string> = {
@@ -32,7 +33,14 @@ export function NoteList() {
   useEffect(() => {
     load();
     const interval = setInterval(load, 2000);
-    return () => clearInterval(interval);
+    const window = getCurrentWebviewWindow();
+    const unlistenPromise = window.listen("note-updated", () => {
+      load();
+    });
+    return () => {
+      clearInterval(interval);
+      unlistenPromise.then((unlisten) => unlisten());
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -93,6 +101,14 @@ export function NoteList() {
         }
         return;
       }
+      if ((key === "r" || key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const selected = notes[selectedIdx];
+        if (selected) {
+          invoke("regenerate_command", { id: selected.id });
+        }
+        return;
+      }
       if (key === "ArrowRight") {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(notes.length - 1, i + 1));
@@ -139,7 +155,7 @@ export function NoteList() {
           付箋一覧
         </h1>
         <span style={{ fontSize: 12, color: "#888" }}>
-          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter Claudeに送る / Esc 閉じる
+          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter Claude実行 / R 再生成 / Esc 閉じる
         </span>
       </div>
 
@@ -210,11 +226,30 @@ export function NoteList() {
                     flex: 1,
                     overflow: "hidden",
                     display: "-webkit-box",
-                    WebkitLineClamp: 4,
+                    WebkitLineClamp: 3,
                     WebkitBoxOrient: "vertical",
+                    marginBottom: 6,
                   }}
                 >
                   {note.content || ""}
+                </div>
+                <div
+                  style={{
+                    width: "100%",
+                    fontSize: 10,
+                    color: note.executableCommand ? "#1c6b24" : "#aa6",
+                    fontFamily:
+                      "ui-monospace, SFMono-Regular, Menlo, monospace",
+                    backgroundColor: "rgba(255,255,255,0.55)",
+                    padding: "3px 6px",
+                    borderRadius: 3,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                  title={note.executableCommand || "生成中..."}
+                >
+                  {note.executableCommand || "⏳ コマンド生成中..."}
                 </div>
               </button>
             );

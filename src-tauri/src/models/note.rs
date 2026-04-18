@@ -23,6 +23,8 @@ pub struct StickyNote {
     pub size: Size,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable_command: Option<String>,
 }
 
 impl StickyNote {
@@ -40,6 +42,7 @@ impl StickyNote {
             },
             created_at: now.clone(),
             updated_at: now,
+            executable_command: None,
         }
     }
 }

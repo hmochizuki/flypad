@@ -17,4 +17,5 @@ export interface StickyNote {
   size: { width: number; height: number };
   createdAt: string;
   updatedAt: string;
+  executableCommand?: string;
 }

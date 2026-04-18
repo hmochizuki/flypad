@@ -4,7 +4,7 @@ mod storage;
 
 use models::StickyNote;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 static NOTES_ON_TOP: AtomicBool = AtomicBool::new(false);
@@ -130,10 +130,7 @@ fn close_list(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn send_to_claude(id: String) -> Result<(), String> {
-    let note = storage::load_note(&id)?;
-
+fn fallback_command(note: &StickyNote) -> String {
     let mut prompt = String::new();
     if !note.title.is_empty() {
         prompt.push_str(&note.title);
@@ -144,15 +141,13 @@ fn send_to_claude(id: String) -> Result<(), String> {
         }
         prompt.push_str(&note.content);
     }
-    if prompt.is_empty() {
-        return Err("空の付箋は送信できません".into());
-    }
-
     let escaped = prompt
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
-    let command_line = format!("claude \"{}\"", escaped);
+    format!("claude \"{}\"", escaped)
+}
 
+fn send_command_via_warp(command_line: &str) -> Result<(), String> {
     let applescript_payload = command_line
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
@@ -176,6 +171,80 @@ end tell"#,
         .map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+#[tauri::command]
+fn regenerate_command(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    generate_command_async(app, id);
+    Ok(())
+}
+
+#[tauri::command]
+fn send_to_claude(id: String) -> Result<(), String> {
+    let note = storage::load_note(&id)?;
+
+    if note.title.is_empty() && note.content.is_empty() {
+        return Err("空の付箋は送信できません".into());
+    }
+
+    let command_line = note
+        .executable_command
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| fallback_command(&note));
+
+    send_command_via_warp(&command_line)
+}
+
+fn generate_command_async(app: tauri::AppHandle, note_id: String) {
+    std::thread::spawn(move || {
+        let note = match storage::load_note(&note_id) {
+            Ok(n) => n,
+            Err(_) => return,
+        };
+
+        if note.title.is_empty() && note.content.is_empty() {
+            return;
+        }
+
+        let body = format!(
+            "付箋のタイトル: {}\n付箋の本文:\n{}\n\nこの付箋の内容を実行するために最適な作業ディレクトリと claude コマンドを1行で出力してください。\n形式: cd <絶対パス> && claude \"<prompt>\"\n- 作業ディレクトリが不要なら cd は省略し、claude \"...\" のみで構いません\n- 他の説明は一切出力しないこと",
+            note.title, note.content
+        );
+
+        let output = std::process::Command::new("claude")
+            .arg("-p")
+            .arg(&body)
+            .output();
+
+        let Ok(output) = output else { return };
+        if !output.status.success() {
+            return;
+        }
+
+        let generated = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .trim_matches('`')
+            .to_string();
+
+        if generated.is_empty() {
+            return;
+        }
+
+        let Ok(mut latest) = storage::load_note(&note_id) else {
+            return;
+        };
+        latest.executable_command = Some(generated);
+        latest.updated_at = chrono::Utc::now().to_rfc3339();
+        let _ = storage::save_note(&latest);
+
+        if let Some(list_window) = app.get_webview_window(LIST_LABEL) {
+            let _ = list_window.emit("note-updated", &note_id);
+        }
+    });
 }
 
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
@@ -238,7 +307,7 @@ fn create_note_from_prompt(
     content: String,
 ) -> Result<(), String> {
     let id = uuid::Uuid::new_v4().to_string();
-    let mut note = StickyNote::new(id, 0.0, 0.0);
+    let mut note = StickyNote::new(id.clone(), 0.0, 0.0);
     let (x, y) = next_stack_position(&app, note.size.width, note.size.height);
     note.position.x = x;
     note.position.y = y;
@@ -246,7 +315,8 @@ fn create_note_from_prompt(
     note.content = content;
     storage::save_note(&note)?;
     create_note_window(&app, &note)?;
-    close_prompt(app)?;
+    close_prompt(app.clone())?;
+    generate_command_async(app, id);
     Ok(())
 }
 
@@ -267,6 +337,7 @@ pub fn run() {
             list_all_notes,
             close_list,
             send_to_claude,
+            regenerate_command,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {
