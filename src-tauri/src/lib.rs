@@ -13,6 +13,10 @@ const PROMPT_LABEL: &str = "prompt";
 const PROMPT_WIDTH: f64 = 520.0;
 const PROMPT_HEIGHT: f64 = 56.0;
 
+const LIST_LABEL: &str = "list";
+const LIST_WIDTH: f64 = 640.0;
+const LIST_HEIGHT: f64 = 560.0;
+
 fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), String> {
     let label = format!("note-{}", note.id);
 
@@ -39,7 +43,6 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
 
 const STACK_MARGIN: f64 = 16.0;
 const STACK_OFFSET: f64 = 4.0;
-const GRID_GAP: f64 = 8.0;
 
 fn screen_size(app: &tauri::AppHandle) -> (f64, f64) {
     let monitor = app
@@ -81,43 +84,42 @@ fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64,
     (x, y)
 }
 
-fn arrange_grid(app: &tauri::AppHandle) {
-    let (screen_width, screen_height) = screen_size(app);
-
-    let notes: Vec<StickyNote> = storage::load_all_notes().unwrap_or_default();
-    if notes.is_empty() {
-        return;
+fn toggle_list_window(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(LIST_LABEL) {
+        window.close().map_err(|e| e.to_string())?;
+        return Ok(());
     }
 
-    let col_width = notes.iter().map(|n| n.size.width as i64).max().unwrap_or(200) as f64;
-    let row_height = notes.iter().map(|n| n.size.height as i64).max().unwrap_or(150) as f64;
+    WebviewWindowBuilder::new(app, LIST_LABEL, WebviewUrl::App("index.html".into()))
+        .title("Sticky Notes - List")
+        .inner_size(LIST_WIDTH, LIST_HEIGHT)
+        .center()
+        .decorations(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(true)
+        .focused(true)
+        .visible(true)
+        .build()
+        .map_err(|e| e.to_string())?;
 
-    let cols = ((screen_width - STACK_MARGIN) / (col_width + GRID_GAP))
-        .floor()
-        .max(1.0) as usize;
+    Ok(())
+}
 
-    for (i, note) in notes.iter().enumerate() {
-        let col = (i % cols) as f64;
-        let row = (i / cols) as f64;
-        let x = STACK_MARGIN + col * (col_width + GRID_GAP);
-        let y = STACK_MARGIN + row * (row_height + GRID_GAP);
-
-        if y + note.size.height + STACK_MARGIN > screen_height {
-            break;
-        }
-
-        let label = format!("note-{}", note.id);
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.set_position(tauri::LogicalPosition::new(x, y));
-            let _ = window.set_always_on_top(true);
-            let _ = window.set_always_on_bottom(false);
-        }
-
-        let mut updated = note.clone();
-        updated.position.x = x;
-        updated.position.y = y;
-        let _ = storage::save_note(&updated);
+#[tauri::command]
+fn focus_note(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let label = format!("note-{}", id);
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_always_on_bottom(false);
+        window.set_focus().map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+#[tauri::command]
+fn list_all_notes() -> Result<Vec<StickyNote>, String> {
+    storage::load_all_notes()
 }
 
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
@@ -205,6 +207,8 @@ pub fn run() {
             close_note_window,
             close_prompt,
             create_note_from_prompt,
+            focus_note,
+            list_all_notes,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {
@@ -231,12 +235,12 @@ pub fn run() {
                     }
                 })?;
 
-            let arrange_shortcut =
+            let list_shortcut =
                 Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyL);
             app.global_shortcut()
-                .on_shortcut(arrange_shortcut, |app, _, event| {
+                .on_shortcut(list_shortcut, |app, _, event| {
                     if event.state == ShortcutState::Pressed {
-                        arrange_grid(app);
+                        let _ = toggle_list_window(app);
                     }
                 })?;
 
