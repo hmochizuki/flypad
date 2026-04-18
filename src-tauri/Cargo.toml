@@ -1,14 +1,14 @@
 [package]
-name = "sticky-notes"
+name = "flypad"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "sticky_notes_lib"
+name = "flypad_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [[bin]]
-name = "sticky-notes"
+name = "flypad"
 path = "src/main.rs"
 
 [dependencies]

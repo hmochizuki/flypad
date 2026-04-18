@@ -1,6 +1,6 @@
-# Sticky Notes
+# flypad
 
-macOSデスクトップ付箋メモアプリ。`Cmd+Shift+N` で呼び出し、Claude CodeからMCP経由で付箋を操作できる。
+macOSデスクトップ付箋メモアプリ。`Cmd+Shift+N` で入力プロンプトを呼び出し、書いた内容をそのまま付箋化。さらにClaude Codeに作業ディレクトリ付きで送信できる。
 
 ## 構成
 
@@ -10,7 +10,7 @@ macOSデスクトップ付箋メモアプリ。`Cmd+Shift+N` で呼び出し、C
 
 ## データ保存先
 
-`~/.sticky-notes/notes/{id}.json`
+`~/.flypad/notes/{id}.json`（旧 `~/.sticky-notes/` があれば初回起動時に自動移行）
 
 ## 開発
 
@@ -22,7 +22,7 @@ pnpm tauri:dev
 pnpm tauri:build
 
 # 本番バイナリ起動
-./src-tauri/target/release/sticky-notes
+./src-tauri/target/release/flypad
 
 # MCPサーバービルド
 cd mcp-server && pnpm build
@@ -30,10 +30,23 @@ cd mcp-server && pnpm build
 
 ## ショートカット
 
-- `Cmd+Shift+N`: 新しい付箋を作成
+- `Cmd+Shift+N`: 新しい付箋を作成（中央プロンプト）
+- `Cmd+Shift+B`: 全付箋の前面/背面切替
+- `Cmd+Shift+L`: 一覧ウィンドウ開閉
+
+一覧ウィンドウ:
+- `←→↑↓` 選択
+- `Enter` 付箋を前面＋編集モード
+- `⌘Enter` 実行コマンド確認 → Warpに送信
+- `R` 実行コマンド再生成
+- `⌫ / Delete` 削除
+- `Esc` 閉じる
 
 ## MCP連携
 
-`.claude/.mcp.json` に `sticky-notes` として登録済み。Claude Code再起動後に有効化される。
+`~/.claude/.mcp.json` に `flypad` として登録する。ツール: `list_notes`, `get_note`, `create_note`, `update_note`, `delete_note`, `search_notes`
 
-ツール: `list_notes`, `get_note`, `create_note`, `update_note`, `delete_note`, `search_notes`
+## プロジェクト候補
+
+付箋作成時に `claude -p` で適切な作業ディレクトリを推定する。候補は `~/cosmos`, `~/private`, `~/zatta` 配下のgitリポジトリ（3階層まで走査、3時間キャッシュ）。
+`~/.flypad/projects.txt` に絶対パスを1行ずつ書くと上書き可能。

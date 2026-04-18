@@ -16,7 +16,7 @@ export interface StickyNote {
   updatedAt: string;
 }
 
-const NOTES_DIR = path.join(os.homedir(), ".sticky-notes", "notes");
+const NOTES_DIR = path.join(os.homedir(), ".flypad", "notes");
 
 async function ensureDir(): Promise<void> {
   await fs.mkdir(NOTES_DIR, { recursive: true });

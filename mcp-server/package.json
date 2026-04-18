@@ -1,11 +1,11 @@
 {
-  "name": "sticky-notes-mcp",
+  "name": "flypad-mcp",
   "version": "0.1.0",
-  "description": "MCP server for sticky notes",
+  "description": "MCP server for flypad sticky notes",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "sticky-notes-mcp": "dist/index.js"
+    "flypad-mcp": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",

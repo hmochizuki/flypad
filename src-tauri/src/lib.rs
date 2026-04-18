@@ -273,7 +273,7 @@ fn scan_candidates() -> Vec<String> {
         None => return Vec::new(),
     };
 
-    let list_path = home.join(".sticky-notes").join("projects.txt");
+    let list_path = home.join(".flypad").join("projects.txt");
     if list_path.exists() {
         if let Ok(content) = std::fs::read_to_string(&list_path) {
             let items: Vec<String> = content

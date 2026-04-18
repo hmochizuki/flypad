@@ -2,13 +2,28 @@ use crate::models::StickyNote;
 use std::fs;
 use std::path::PathBuf;
 
-fn notes_dir() -> PathBuf {
+fn flypad_dir() -> PathBuf {
     let home = dirs::home_dir().expect("Failed to get home directory");
-    home.join(".sticky-notes").join("notes")
+    home.join(".flypad")
+}
+
+fn legacy_dir() -> PathBuf {
+    let home = dirs::home_dir().expect("Failed to get home directory");
+    home.join(".sticky-notes")
+}
+
+fn notes_dir() -> PathBuf {
+    flypad_dir().join("notes")
 }
 
 pub fn ensure_dir() {
     let dir = notes_dir();
+    if !dir.exists() {
+        let legacy = legacy_dir();
+        if legacy.exists() && !flypad_dir().exists() {
+            let _ = fs::rename(&legacy, flypad_dir());
+        }
+    }
     if !dir.exists() {
         fs::create_dir_all(&dir).expect("Failed to create notes directory");
     }

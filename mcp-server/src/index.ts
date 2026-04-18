@@ -18,7 +18,7 @@ import {
 
 const server = new Server(
   {
-    name: "sticky-notes",
+    name: "flypad",
     version: "0.1.0",
   },
   {
