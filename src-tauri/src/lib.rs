@@ -180,20 +180,83 @@ fn regenerate_command(app: tauri::AppHandle, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn send_to_claude(id: String) -> Result<(), String> {
+fn resolve_command(id: String) -> Result<String, String> {
     let note = storage::load_note(&id)?;
-
     if note.title.is_empty() && note.content.is_empty() {
         return Err("空の付箋は送信できません".into());
     }
-
     let command_line = note
         .executable_command
         .clone()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| fallback_command(&note));
+    Ok(command_line)
+}
 
+#[tauri::command]
+fn save_executable_command(id: String, command: String) -> Result<(), String> {
+    let mut note = storage::load_note(&id)?;
+    let trimmed = command.trim();
+    note.executable_command = if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    };
+    note.updated_at = chrono::Utc::now().to_rfc3339();
+    storage::save_note(&note)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn send_to_claude(id: String, command_override: Option<String>) -> Result<(), String> {
+    let command_line = match command_override.and_then(|s| {
+        let trimmed = s.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    }) {
+        Some(cmd) => cmd,
+        None => resolve_command(id)?,
+    };
     send_command_via_warp(&command_line)
+}
+
+fn sanitize_command(raw: &str) -> Option<String> {
+    let mut lines: Vec<&str> = raw.lines().collect();
+    // Remove empty lines and fenced code markers
+    lines.retain(|l| {
+        let t = l.trim();
+        !t.is_empty() && !t.starts_with("```")
+    });
+
+    // Prefer the line that starts with `cd ` and includes `claude ` (paired form),
+    // fall back to the first line starting with `claude `.
+    let candidate = lines
+        .iter()
+        .find(|l| {
+            let t = l.trim_start_matches('$').trim();
+            t.starts_with("cd ") && t.contains("claude ")
+        })
+        .or_else(|| {
+            lines.iter().find(|l| {
+                let t = l.trim_start_matches('$').trim();
+                t.starts_with("claude ")
+            })
+        })?;
+
+    let cleaned = candidate
+        .trim()
+        .trim_start_matches('$')
+        .trim()
+        .trim_matches('`')
+        .to_string();
+
+    if cleaned.is_empty() {
+        return None;
+    }
+    Some(cleaned)
 }
 
 fn generate_command_async(app: tauri::AppHandle, note_id: String) {
@@ -222,22 +285,13 @@ fn generate_command_async(app: tauri::AppHandle, note_id: String) {
             return;
         }
 
-        let generated = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim()
-            .trim_matches('`')
-            .to_string();
-
-        if generated.is_empty() {
-            return;
-        }
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        let generated = sanitize_command(&raw);
 
         let Ok(mut latest) = storage::load_note(&note_id) else {
             return;
         };
-        latest.executable_command = Some(generated);
+        latest.executable_command = generated;
         latest.updated_at = chrono::Utc::now().to_rfc3339();
         let _ = storage::save_note(&latest);
 
@@ -338,6 +392,8 @@ pub fn run() {
             close_list,
             send_to_claude,
             regenerate_command,
+            resolve_command,
+            save_executable_command,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {

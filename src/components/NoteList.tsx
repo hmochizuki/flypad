@@ -12,12 +12,19 @@ const COLOR_MAP: Record<string, string> = {
   orange: "#ffe0b2",
 };
 
+interface ConfirmState {
+  noteId: string;
+  command: string;
+}
+
 export function NoteList() {
   const [notes, setNotes] = useState<StickyNote[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [cols, setCols] = useState(1);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const confirmRef = useRef<HTMLTextAreaElement>(null);
 
   const load = async () => {
     const list = await invoke<StickyNote[]>("list_all_notes");
@@ -69,10 +76,31 @@ export function NoteList() {
     await invoke("close_list");
   };
 
-  const sendToClaude = async (id: string) => {
-    await invoke("send_to_claude", { id });
+  const openConfirm = async (id: string) => {
+    try {
+      const command = await invoke<string>("resolve_command", { id });
+      setConfirm({ noteId: id, command });
+      setTimeout(() => confirmRef.current?.focus(), 0);
+    } catch {
+      /* empty note etc. */
+    }
+  };
+
+  const runConfirmed = async () => {
+    if (!confirm) return;
+    await invoke("save_executable_command", {
+      id: confirm.noteId,
+      command: confirm.command,
+    });
+    await invoke("send_to_claude", {
+      id: confirm.noteId,
+      commandOverride: confirm.command,
+    });
+    setConfirm(null);
     await invoke("close_list");
   };
+
+  const cancelConfirm = () => setConfirm(null);
 
   const closeList = () => {
     invoke("close_list");
@@ -80,6 +108,16 @@ export function NoteList() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (confirm) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancelConfirm();
+        } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          runConfirmed();
+        }
+        return;
+      }
       if (notes.length === 0) {
         if (e.key === "Escape") closeList();
         return;
@@ -95,7 +133,7 @@ export function NoteList() {
         const selected = notes[selectedIdx];
         if (!selected) return;
         if (e.metaKey || e.ctrlKey) {
-          sendToClaude(selected.id);
+          openConfirm(selected.id);
         } else {
           focus(selected.id);
         }
@@ -125,7 +163,7 @@ export function NoteList() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [notes, selectedIdx, cols]);
+  }, [notes, selectedIdx, cols, confirm]);
 
   useEffect(() => {
     itemRefs.current[selectedIdx]?.scrollIntoView({ block: "nearest" });
@@ -155,7 +193,7 @@ export function NoteList() {
           付箋一覧
         </h1>
         <span style={{ fontSize: 12, color: "#888" }}>
-          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter Claude実行 / R 再生成 / Esc 閉じる
+          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter 実行確認 / R 再生成 / Esc 閉じる
         </span>
       </div>
 
@@ -254,6 +292,89 @@ export function NoteList() {
               </button>
             );
           })}
+        </div>
+      )}
+
+      {confirm && (
+        <div
+          onClick={cancelConfirm}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0,0,0,0.4)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "min(560px, 90%)",
+              backgroundColor: "#fff",
+              borderRadius: 8,
+              padding: 16,
+              boxShadow: "0 12px 40px rgba(0,0,0,0.25)",
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: "#222" }}>
+              このコマンドでClaudeを実行
+            </div>
+            <div style={{ fontSize: 11, color: "#888", marginBottom: 8 }}>
+              必要なら編集してから ⌘Enter で実行、Esc でキャンセル
+            </div>
+            <textarea
+              ref={confirmRef}
+              value={confirm.command}
+              onChange={(e) => setConfirm({ ...confirm, command: e.target.value })}
+              rows={4}
+              spellCheck={false}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                border: "1px solid #ccc",
+                borderRadius: 4,
+                padding: 8,
+                fontFamily:
+                  "ui-monospace, SFMono-Regular, Menlo, monospace",
+                fontSize: 12,
+                lineHeight: 1.45,
+                color: "#222",
+                resize: "vertical",
+              }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button
+                onClick={cancelConfirm}
+                style={{
+                  border: "1px solid #ccc",
+                  backgroundColor: "#fff",
+                  padding: "6px 14px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontSize: 12,
+                }}
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={runConfirmed}
+                style={{
+                  border: "none",
+                  backgroundColor: "#2277ee",
+                  color: "#fff",
+                  padding: "6px 14px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                実行 (⌘Enter)
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
