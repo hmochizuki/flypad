@@ -147,6 +147,18 @@ export function NoteList() {
         }
         return;
       }
+      if (key === "Backspace" || key === "Delete") {
+        e.preventDefault();
+        const selected = notes[selectedIdx];
+        if (!selected) return;
+        (async () => {
+          await invoke("delete_note", { id: selected.id });
+          await invoke("close_note_window", { id: selected.id });
+          setSelectedIdx((i) => Math.max(0, Math.min(i, notes.length - 2)));
+          load();
+        })();
+        return;
+      }
       if (key === "ArrowRight") {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(notes.length - 1, i + 1));
@@ -193,7 +205,7 @@ export function NoteList() {
           付箋一覧
         </h1>
         <span style={{ fontSize: 12, color: "#888" }}>
-          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 編集 / ⌘Enter 実行確認 / R 再生成 / Esc 閉じる
+          {notes.length} 件 ・ ←→↑↓ / Enter 編集 / ⌘Enter 実行 / R 再生成 / ⌫ 削除 / Esc 閉じる
         </span>
       </div>
 
