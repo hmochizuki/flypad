@@ -110,20 +110,22 @@ export function StickyNoteView({ noteId }: Props) {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "0 8px",
-          height: 26,
-          backgroundColor: "rgba(0,0,0,0.05)",
+          padding: "0 10px",
+          gap: 8,
+          height: 38,
+          backgroundColor: "rgba(0,0,0,0.07)",
           flexShrink: 0,
         }}
       >
         <button
           data-tauri-drag-region="false"
           onClick={() => setShowColors(!showColors)}
+          aria-label="色を変更"
           style={{
-            width: 13,
-            height: 13,
+            width: 22,
+            height: 22,
             borderRadius: "50%",
-            border: "1px solid rgba(0,0,0,0.25)",
+            border: "1px solid rgba(0,0,0,0.3)",
             backgroundColor: bg,
             cursor: "pointer",
             padding: 0,
@@ -138,14 +140,15 @@ export function StickyNoteView({ noteId }: Props) {
               onClick={() => updateSize(s)}
               style={{
                 border: "none",
-                background: active === s ? "rgba(0,0,0,0.15)" : "transparent",
+                background: active === s ? "rgba(0,0,0,0.18)" : "transparent",
                 cursor: "pointer",
-                fontSize: 10,
-                color: "#555",
-                padding: "2px 5px",
-                borderRadius: 3,
+                fontSize: 12,
+                color: "#333",
+                padding: "5px 9px",
+                borderRadius: 4,
                 lineHeight: 1,
-                fontWeight: active === s ? 700 : 400,
+                fontWeight: active === s ? 700 : 500,
+                minWidth: 24,
               }}
             >
               {s}
@@ -156,14 +159,18 @@ export function StickyNoteView({ noteId }: Props) {
         <button
           data-tauri-drag-region="false"
           onClick={deleteNote}
+          aria-label="削除"
           style={{
             border: "none",
             background: "transparent",
             cursor: "pointer",
-            fontSize: 13,
-            color: "#666",
-            padding: "0 2px",
+            fontSize: 16,
+            color: "#555",
+            padding: "4px 6px",
+            borderRadius: 4,
             lineHeight: 1,
+            minWidth: 24,
+            minHeight: 24,
           }}
         >
           ✕
@@ -260,6 +267,9 @@ export function StickyNoteView({ noteId }: Props) {
             color: note.content ? "#222" : "#aaa",
             whiteSpace: "pre-wrap",
             overflow: "hidden",
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
             cursor: "move",
             userSelect: "none",
           }}

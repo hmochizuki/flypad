@@ -42,7 +42,7 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
 }
 
 const STACK_MARGIN: f64 = 16.0;
-const STACK_OFFSET: f64 = 4.0;
+const STACK_OFFSET: f64 = 6.0;
 
 fn screen_size(app: &tauri::AppHandle) -> (f64, f64) {
     let monitor = app
