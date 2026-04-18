@@ -122,6 +122,14 @@ fn list_all_notes() -> Result<Vec<StickyNote>, String> {
     storage::load_all_notes()
 }
 
+#[tauri::command]
+fn close_list(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(LIST_LABEL) {
+        window.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
     let new_on_top = !NOTES_ON_TOP.load(Ordering::Relaxed);
     NOTES_ON_TOP.store(new_on_top, Ordering::Relaxed);
@@ -209,6 +217,7 @@ pub fn run() {
             create_note_from_prompt,
             focus_note,
             list_all_notes,
+            close_list,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {
