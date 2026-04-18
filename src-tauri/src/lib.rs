@@ -153,17 +153,20 @@ fn send_to_claude(id: String) -> Result<(), String> {
         .replace('"', "\\\"");
     let command_line = format!("claude \"{}\"", escaped);
 
+    let applescript_payload = command_line
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+
     let applescript = format!(
-        r#"tell application "Warp" to activate
+        r#"set the clipboard to "{}"
+tell application "Warp" to activate
 delay 0.2
 tell application "System Events"
     keystroke "t" using command down
     delay 0.3
-    keystroke "{}"
+    keystroke "v" using command down
 end tell"#,
-        command_line
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
+        applescript_payload
     );
 
     std::process::Command::new("osascript")
