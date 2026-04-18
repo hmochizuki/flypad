@@ -130,6 +130,51 @@ fn close_list(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn send_to_claude(id: String) -> Result<(), String> {
+    let note = storage::load_note(&id)?;
+
+    let mut prompt = String::new();
+    if !note.title.is_empty() {
+        prompt.push_str(&note.title);
+    }
+    if !note.content.is_empty() {
+        if !prompt.is_empty() {
+            prompt.push_str("\n\n");
+        }
+        prompt.push_str(&note.content);
+    }
+    if prompt.is_empty() {
+        return Err("空の付箋は送信できません".into());
+    }
+
+    let escaped = prompt
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let command_line = format!("claude \"{}\"", escaped);
+
+    let applescript = format!(
+        r#"tell application "Warp" to activate
+delay 0.2
+tell application "System Events"
+    keystroke "t" using command down
+    delay 0.3
+    keystroke "{}"
+end tell"#,
+        command_line
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+    );
+
+    std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(applescript)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
     let new_on_top = !NOTES_ON_TOP.load(Ordering::Relaxed);
     NOTES_ON_TOP.store(new_on_top, Ordering::Relaxed);
@@ -218,6 +263,7 @@ pub fn run() {
             focus_note,
             list_all_notes,
             close_list,
+            send_to_claude,
         ])
         .setup(|app| {
             if let Ok(notes) = storage::load_all_notes() {

@@ -61,6 +61,11 @@ export function NoteList() {
     await invoke("close_list");
   };
 
+  const sendToClaude = async (id: string) => {
+    await invoke("send_to_claude", { id });
+    await invoke("close_list");
+  };
+
   const closeList = () => {
     invoke("close_list");
   };
@@ -80,7 +85,12 @@ export function NoteList() {
       if (key === "Enter") {
         e.preventDefault();
         const selected = notes[selectedIdx];
-        if (selected) focus(selected.id);
+        if (!selected) return;
+        if (e.metaKey || e.ctrlKey) {
+          sendToClaude(selected.id);
+        } else {
+          focus(selected.id);
+        }
         return;
       }
       if (key === "ArrowRight") {
@@ -129,7 +139,7 @@ export function NoteList() {
           付箋一覧
         </h1>
         <span style={{ fontSize: 12, color: "#888" }}>
-          {notes.length} 件 ・ ← → ↑ ↓ で選択 / Enter で開く / Esc で閉じる
+          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter Claudeに送る / Esc 閉じる
         </span>
       </div>
 
