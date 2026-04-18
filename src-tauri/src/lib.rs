@@ -346,7 +346,6 @@ fn collect_repos(dir: &std::path::Path, depth: usize, out: &mut Vec<String>) {
             if let Some(s) = path.to_str() {
                 out.push(s.to_string());
             }
-            continue;
         }
         collect_repos(&path, depth - 1, out);
     }
