@@ -38,47 +38,40 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
 }
 
 const STACK_MARGIN: f64 = 16.0;
-const STACK_OFFSET: f64 = 8.0;
+const HEADER_HEIGHT: f64 = 26.0;
 
 fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64, f64) {
     let monitor = app
         .primary_monitor()
         .ok()
         .flatten()
-        .or_else(|| app.webview_windows().values().next().and_then(|w| w.current_monitor().ok().flatten()));
+        .or_else(|| {
+            app.webview_windows()
+                .values()
+                .next()
+                .and_then(|w| w.current_monitor().ok().flatten())
+        });
 
-    let (screen_width, screen_height, scale) = match monitor {
+    let (screen_width, screen_height) = match monitor {
         Some(m) => {
             let size = m.size();
             let scale = m.scale_factor();
-            (size.width as f64 / scale, size.height as f64 / scale, scale)
+            (size.width as f64 / scale, size.height as f64 / scale)
         }
-        None => (1440.0, 900.0, 1.0),
+        None => (1440.0, 900.0),
     };
 
     let base_x = screen_width - width - STACK_MARGIN;
     let base_y = screen_height - height - STACK_MARGIN;
 
-    let existing_positions: Vec<(f64, f64)> = app
+    let stack_count = app
         .webview_windows()
-        .iter()
-        .filter(|(label, _)| label.starts_with("note-"))
-        .filter_map(|(_, w)| {
-            let pos = w.outer_position().ok()?;
-            Some((pos.x as f64 / scale, pos.y as f64 / scale))
-        })
-        .collect();
+        .keys()
+        .filter(|label| label.starts_with("note-"))
+        .count() as f64;
 
-    let mut y = base_y;
-    loop {
-        let occupied = existing_positions
-            .iter()
-            .any(|(ex, ey)| (ex - base_x).abs() < 4.0 && (ey - y).abs() < 4.0);
-        if !occupied || y - height - STACK_OFFSET < 0.0 {
-            return (base_x, y);
-        }
-        y -= height + STACK_OFFSET;
-    }
+    let y = (base_y - stack_count * HEADER_HEIGHT).max(STACK_MARGIN);
+    (base_x, y)
 }
 
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
