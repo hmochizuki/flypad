@@ -37,6 +37,50 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
     Ok(())
 }
 
+const STACK_MARGIN: f64 = 16.0;
+const STACK_OFFSET: f64 = 8.0;
+
+fn next_stack_position(app: &tauri::AppHandle, width: f64, height: f64) -> (f64, f64) {
+    let monitor = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.webview_windows().values().next().and_then(|w| w.current_monitor().ok().flatten()));
+
+    let (screen_width, screen_height, scale) = match monitor {
+        Some(m) => {
+            let size = m.size();
+            let scale = m.scale_factor();
+            (size.width as f64 / scale, size.height as f64 / scale, scale)
+        }
+        None => (1440.0, 900.0, 1.0),
+    };
+
+    let base_x = screen_width - width - STACK_MARGIN;
+    let base_y = screen_height - height - STACK_MARGIN;
+
+    let existing_positions: Vec<(f64, f64)> = app
+        .webview_windows()
+        .iter()
+        .filter(|(label, _)| label.starts_with("note-"))
+        .filter_map(|(_, w)| {
+            let pos = w.outer_position().ok()?;
+            Some((pos.x as f64 / scale, pos.y as f64 / scale))
+        })
+        .collect();
+
+    let mut y = base_y;
+    loop {
+        let occupied = existing_positions
+            .iter()
+            .any(|(ex, ey)| (ex - base_x).abs() < 4.0 && (ey - y).abs() < 4.0);
+        if !occupied || y - height - STACK_OFFSET < 0.0 {
+            return (base_x, y);
+        }
+        y -= height + STACK_OFFSET;
+    }
+}
+
 fn toggle_notes_z_order(app: &tauri::AppHandle) {
     let new_on_top = !NOTES_ON_TOP.load(Ordering::Relaxed);
     NOTES_ON_TOP.store(new_on_top, Ordering::Relaxed);
@@ -97,7 +141,10 @@ fn create_note_from_prompt(
     content: String,
 ) -> Result<(), String> {
     let id = uuid::Uuid::new_v4().to_string();
-    let mut note = StickyNote::new(id, 100.0, 100.0);
+    let mut note = StickyNote::new(id, 0.0, 0.0);
+    let (x, y) = next_stack_position(&app, note.size.width, note.size.height);
+    note.position.x = x;
+    note.position.y = y;
     note.title = title;
     note.content = content;
     storage::save_note(&note)?;
