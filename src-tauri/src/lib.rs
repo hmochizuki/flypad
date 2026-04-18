@@ -3,8 +3,11 @@ mod models;
 mod storage;
 
 use models::StickyNote;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+static NOTES_ON_TOP: AtomicBool = AtomicBool::new(false);
 
 const PROMPT_LABEL: &str = "prompt";
 const PROMPT_WIDTH: f64 = 520.0;
@@ -17,12 +20,14 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
         return Ok(());
     }
 
+    let on_top = NOTES_ON_TOP.load(Ordering::Relaxed);
     WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title("")
         .inner_size(note.size.width, note.size.height)
         .position(note.position.x, note.position.y)
         .decorations(false)
-        .always_on_bottom(true)
+        .always_on_top(on_top)
+        .always_on_bottom(!on_top)
         .skip_taskbar(true)
         .resizable(false)
         .visible(true)
@@ -30,6 +35,19 @@ fn create_note_window(app: &tauri::AppHandle, note: &StickyNote) -> Result<(), S
         .map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+fn toggle_notes_z_order(app: &tauri::AppHandle) {
+    let new_on_top = !NOTES_ON_TOP.load(Ordering::Relaxed);
+    NOTES_ON_TOP.store(new_on_top, Ordering::Relaxed);
+
+    for (label, window) in app.webview_windows() {
+        if !label.starts_with("note-") {
+            continue;
+        }
+        let _ = window.set_always_on_bottom(!new_on_top);
+        let _ = window.set_always_on_top(new_on_top);
+    }
 }
 
 fn show_prompt_window(app: &tauri::AppHandle) -> Result<(), String> {
@@ -109,11 +127,21 @@ pub fn run() {
                 }
             }
 
-            let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyN);
+            let new_note_shortcut =
+                Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyN);
             app.global_shortcut()
-                .on_shortcut(shortcut, move |app, _, event| {
+                .on_shortcut(new_note_shortcut, move |app, _, event| {
                     if event.state == ShortcutState::Pressed {
                         let _ = show_prompt_window(app);
+                    }
+                })?;
+
+            let toggle_shortcut =
+                Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyB);
+            app.global_shortcut()
+                .on_shortcut(toggle_shortcut, |app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        toggle_notes_z_order(app);
                     }
                 })?;
 

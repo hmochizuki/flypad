@@ -70,9 +70,27 @@ export function StickyNoteView({ noteId }: Props) {
     setTimeout(() => contentRef.current?.focus(), 0);
   };
 
+  const handleMouseDownOutside = (e: React.MouseEvent) => {
+    if (!editingTitle && !editingContent) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("input, textarea")) return;
+    setEditingTitle(false);
+    setEditingContent(false);
+  };
+
+  const handleEditKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setEditingTitle(false);
+      setEditingContent(false);
+      (e.target as HTMLElement).blur();
+    }
+  };
+
   return (
     <div
       data-tauri-drag-region
+      onMouseDownCapture={handleMouseDownOutside}
       style={{
         width: "100%",
         height: "100%",
@@ -176,6 +194,7 @@ export function StickyNoteView({ noteId }: Props) {
           value={note.title}
           onChange={(e) => updateTitle(e.target.value)}
           onBlur={() => setEditingTitle(false)}
+          onKeyDown={handleEditKeyDown}
           placeholder="タイトル"
           style={{
             border: "none",
@@ -215,6 +234,7 @@ export function StickyNoteView({ noteId }: Props) {
           value={note.content}
           onChange={(e) => updateContent(e.target.value)}
           onBlur={() => setEditingContent(false)}
+          onKeyDown={handleEditKeyDown}
           placeholder="メモを入力..."
           style={{
             flex: 1,
