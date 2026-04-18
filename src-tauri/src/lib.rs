@@ -262,6 +262,66 @@ fn sanitize_command(raw: &str) -> Option<String> {
     Some(cleaned)
 }
 
+fn project_candidates() -> Vec<String> {
+    let home = match dirs::home_dir() {
+        Some(h) => h,
+        None => return Vec::new(),
+    };
+
+    let list_path = home.join(".sticky-notes").join("projects.txt");
+    if list_path.exists() {
+        if let Ok(content) = std::fs::read_to_string(&list_path) {
+            let items: Vec<String> = content
+                .lines()
+                .map(|l| l.trim())
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .map(|l| l.to_string())
+                .collect();
+            if !items.is_empty() {
+                return items;
+            }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    for root in ["cosmos", "private", "zatta"] {
+        let root_path = home.join(root);
+        if !root_path.is_dir() {
+            continue;
+        }
+        collect_repos(&root_path, 3, &mut candidates);
+    }
+    candidates
+}
+
+fn collect_repos(dir: &std::path::Path, depth: usize, out: &mut Vec<String>) {
+    if depth == 0 || out.len() >= 200 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') || name == "node_modules" || name == "target" {
+            continue;
+        }
+        if !path.is_dir() {
+            continue;
+        }
+        if path.join(".git").exists() {
+            if let Some(s) = path.to_str() {
+                out.push(s.to_string());
+            }
+            continue;
+        }
+        collect_repos(&path, depth - 1, out);
+    }
+}
+
 fn generate_command_async(app: tauri::AppHandle, note_id: String) {
     std::thread::spawn(move || {
         let note = match storage::load_note(&note_id) {
@@ -273,9 +333,23 @@ fn generate_command_async(app: tauri::AppHandle, note_id: String) {
             return;
         }
 
+        let candidates = project_candidates();
+        let candidates_block = if candidates.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n\n作業ディレクトリの候補（このリストからのみ選ぶこと。該当なしなら cd を省略）:\n{}\n",
+                candidates
+                    .iter()
+                    .map(|p| format!("- {}", p))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        };
+
         let body = format!(
-            "付箋のタイトル: {}\n付箋の本文:\n{}\n\nこの付箋の内容を実行するために最適な作業ディレクトリと claude コマンドを1行で出力してください。\n形式: cd <絶対パス> && claude \"<prompt>\"\n- 作業ディレクトリが不要なら cd は省略し、claude \"...\" のみで構いません\n- 他の説明は一切出力しないこと",
-            note.title, note.content
+            "付箋のタイトル: {}\n付箋の本文:\n{}{}\n\nこの付箋の内容を実行するために最適な作業ディレクトリと claude コマンドを1行で出力してください。\n形式: cd <絶対パス> && claude \"<prompt>\"\n- リストから選んだディレクトリ名（例: deal-visit-web）が付箋に含まれる場合、そのパスを必ず採用\n- 候補に該当するものが無ければ cd を省略し claude \"...\" のみで出力\n- 他の説明は一切出力しないこと",
+            note.title, note.content, candidates_block
         );
 
         let output = std::process::Command::new("claude")
