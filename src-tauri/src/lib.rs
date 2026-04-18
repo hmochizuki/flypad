@@ -107,12 +107,15 @@ fn toggle_list_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn focus_note(app: tauri::AppHandle, id: String) -> Result<(), String> {
+fn focus_note(app: tauri::AppHandle, id: String, edit: Option<bool>) -> Result<(), String> {
     let label = format!("note-{}", id);
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_always_on_top(true);
         let _ = window.set_always_on_bottom(false);
         window.set_focus().map_err(|e| e.to_string())?;
+        if edit.unwrap_or(false) {
+            let _ = window.emit("start-edit", ());
+        }
     }
     Ok(())
 }

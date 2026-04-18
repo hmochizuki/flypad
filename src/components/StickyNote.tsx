@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useNote } from "../hooks/useNote";
 import { ColorPicker } from "./ColorPicker";
 import { SIZE_PRESETS } from "../types/note";
@@ -43,6 +44,17 @@ export function StickyNoteView({ noteId }: Props) {
   const [editingContent, setEditingContent] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const window = getCurrentWebviewWindow();
+    const unlistenPromise = window.listen("start-edit", () => {
+      setEditingContent(true);
+      setTimeout(() => contentRef.current?.focus(), 50);
+    });
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, []);
 
   if (!note) {
     return (

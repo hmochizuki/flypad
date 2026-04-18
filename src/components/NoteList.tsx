@@ -71,8 +71,8 @@ export function NoteList() {
     return () => window.removeEventListener("resize", updateCols);
   }, [notes.length]);
 
-  const focus = async (id: string) => {
-    await invoke("focus_note", { id });
+  const focus = async (id: string, edit = true) => {
+    await invoke("focus_note", { id, edit });
     await invoke("close_list");
   };
 
@@ -193,7 +193,7 @@ export function NoteList() {
           付箋一覧
         </h1>
         <span style={{ fontSize: 12, color: "#888" }}>
-          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 開く / ⌘Enter 実行確認 / R 再生成 / Esc 閉じる
+          {notes.length} 件 ・ ←→↑↓ 選択 / Enter 編集 / ⌘Enter 実行確認 / R 再生成 / Esc 閉じる
         </span>
       </div>
 
